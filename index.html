@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Claude meets Pareto — an interactive guide to picking an AI model</title>
+<meta name="description" content="An interactive introduction to Pareto fronts, using the performance, price, and latency of AI models. A loving parody of Mario meets Pareto." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 26 H12 V18 H20 V10 H28' fill='none' stroke='%232a78d6' stroke-width='3'/%3E%3Ccircle cx='28' cy='10' r='4' fill='%232a78d6'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="styles.css" />
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+</head>
+<body>
+
+<article class="article viz-root">
+
+  <!-- ============ HERO ============ -->
+  <header class="hero">
+    <div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 320 120" class="hero-svg">
+        <!-- a stylized pareto staircase with a mustachioed point -->
+        <path class="hero-grid" d="M20 100 H300 M20 100 V10" />
+        <path class="hero-front" d="M30 92 H80 V70 H140 V48 H210 V26 H286" />
+        <circle class="hero-dot d1" cx="80" cy="70" r="6"/>
+        <circle class="hero-dot d2" cx="140" cy="48" r="6"/>
+        <circle class="hero-dot d3" cx="210" cy="26" r="6"/>
+        <g transform="translate(286,26)">
+          <circle class="hero-dot d4" r="8"/>
+          <!-- Vilfredo's mustache -->
+          <path class="hero-stache" d="M-6 2 Q-3 6 0 3 Q3 6 6 2 Q3 4 0 2 Q-3 4 -6 2 Z"/>
+        </g>
+      </svg>
+    </div>
+    <h1>Claude meets Pareto</h1>
+    <p class="subtitle">An interactive introduction to multi-objective optimization — with tokens instead of turtle shells.</p>
+    <p class="byline">A mock of <a href="https://www.mayerowitz.io/blog/mario-meets-pareto" target="_blank" rel="noopener">“Mario meets Pareto”</a> by Antoine&nbsp;Mayerowitz — the karts swapped for AI&nbsp;models.</p>
+
+    <div class="build-summary" aria-label="what we are optimizing">
+      <div class="build-slot"><span class="build-icon">🎯</span><span class="build-count" data-count="3">0</span><span class="build-label">objectives</span></div>
+      <div class="build-slot"><span class="build-icon">🤖</span><span class="build-count" data-count="23">0</span><span class="build-label">models</span></div>
+      <div class="build-slot"><span class="build-icon">⚙️</span><span class="build-count" data-count="91">0</span><span class="build-label">configurations</span></div>
+      <div class="build-slot"><span class="build-icon">🏆</span><span class="build-count" data-count="1">0</span><span class="build-label">winner?</span></div>
+    </div>
+  </header>
+
+  <!-- ============ INTRO ============ -->
+  <section class="prose">
+    <p>If you ship anything built on a large language model, picking <em>which</em> model to call is as
+    crucial as the prompt you send it. And the menu is long: every lab ships a family of models,
+    every model ships a ladder of reasoning-effort settings, and each combination has its own
+    <strong>performance</strong>, its own <strong>price</strong>, and its own <strong>latency</strong>.
+    Count the deployable configurations and a “simple” choice explodes into dozens of meaningfully
+    different options.</p>
+
+    <p>So how do you choose? Let’s start with the easy case.</p>
+  </section>
+
+  <!-- ============ SINGLE OBJECTIVE ============ -->
+  <section class="prose">
+    <h2>One objective is easy</h2>
+    <p>If you only care about a single thing, there is nothing to think about. Want the smartest
+    model money can buy, whatever it costs, however long it thinks? Sort by the intelligence index
+    and take the top: <span class="chip" data-model="fable5"></span> — and it isn’t close.</p>
+  </section>
+
+  <figure class="chart-card">
+    <figcaption class="chart-title">Ranking by performance alone
+      <span class="chart-sub">intelligence index, flagship configuration of each model — higher is better</span>
+    </figcaption>
+    <div id="chart-rank"></div>
+  </figure>
+
+  <section class="prose">
+    <p>Cheapest model? Sort by price, done. Fastest first token? Sort by latency, done.
+    A single objective gives a total order: every model is simply better or worse than every other.</p>
+    <p>The trouble starts the moment you care about <em>two</em> things at once.</p>
+  </section>
+
+  <!-- ============ EXPLORER ============ -->
+  <section class="prose">
+    <h2>Two objectives, no total order</h2>
+    <p>Nobody runs the smartest model for autocomplete, and nobody summarizes legal contracts with
+    the cheapest one. Real applications weigh performance against price against latency. Pick any
+    two of the three and look at where the models land:</p>
+  </section>
+
+  <figure class="chart-card">
+    <figcaption class="chart-title">The model landscape
+      <span class="chart-sub">flagship configurations — pick your two objectives</span>
+    </figcaption>
+    <div class="controls" id="explorer-controls">
+      <div class="control-group" role="group" aria-label="x axis metric">
+        <span class="control-label">x&nbsp;axis</span>
+        <button class="seg" data-axis="x" data-metric="cost" aria-pressed="true">Price</button>
+        <button class="seg" data-axis="x" data-metric="intel" aria-pressed="false">Performance</button>
+        <button class="seg" data-axis="x" data-metric="latency" aria-pressed="false">Latency</button>
+      </div>
+      <div class="control-group" role="group" aria-label="y axis metric">
+        <span class="control-label">y&nbsp;axis</span>
+        <button class="seg" data-axis="y" data-metric="cost" aria-pressed="false">Price</button>
+        <button class="seg" data-axis="y" data-metric="intel" aria-pressed="true">Performance</button>
+        <button class="seg" data-axis="y" data-metric="latency" aria-pressed="false">Latency</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="explorer-front" /> show the Pareto front</label>
+      <button class="reset" id="explorer-reset">Reset</button>
+    </div>
+    <div id="chart-explorer"></div>
+    <div class="legend" id="explorer-legend" aria-label="labs"></div>
+  </figure>
+
+  <section class="prose">
+    <p>However you set the axes, the cloud never collapses into a single line from worst to best.
+    Some models are smart but expensive. Some are cheap but slow. Comparing
+    <span class="chip" data-model="dsv4"></span> with
+    <span class="chip" data-model="gem25lite"></span> is comparing a chess engine to a stopwatch.
+    With more than one objective there is <em>no total order</em> — but that doesn’t mean every
+    option is defensible.</p>
+  </section>
+
+  <!-- ============ SCROLLY: DOMINANCE & PARETO ============ -->
+  <section class="scrolly" id="scrolly">
+    <div class="scrolly-graphic">
+      <figure class="chart-card sticky-card">
+        <figcaption class="chart-title">Performance vs. price
+          <span class="chart-sub">intelligence index vs. blended $ per 1M tokens (log scale)</span>
+        </figcaption>
+        <div id="chart-scrolly"></div>
+      </figure>
+    </div>
+    <div class="scrolly-steps">
+      <div class="step" data-step="0">
+        <h2>Never let Opus 4.7 sit in your kart</h2>
+        <p>Here is the same landscape, performance against price. Every dot is a
+        flagship model. Keep an eye on the top-right region — expensive and smart.</p>
+      </div>
+      <div class="step" data-step="1">
+        <p>Meet <span class="chip" data-model="opus47"></span>. A former frontier model:
+        an intelligence index of 54 for $10 per million tokens. Respectable, right?</p>
+      </div>
+      <div class="step" data-step="2">
+        <p>Except <span class="chip" data-model="opus48"></span> gives you <em>more</em> intelligence
+        for the <em>same</em> price. And <span class="chip" data-model="gem31pro"></span> matches its
+        intelligence at <em>half</em> the price — while also answering twice as fast.
+        Whatever your taste, there is no reason to pick Opus&nbsp;4.7: it is
+        <strong>dominated</strong>. If you want to win, never let Opus&nbsp;4.7 sit in your kart.</p>
+      </div>
+      <div class="step" data-step="3">
+        <p>Run that test on every model and most of the cloud goes gray: dominated by at least one
+        alternative that is better on one objective and no worse on the other. What survives is the
+        set of models nothing dominates — the <strong>Pareto front</strong>.</p>
+      </div>
+      <div class="step" data-step="4">
+        <p>Being on the front doesn’t make a model <em>the</em> right choice —
+        <span class="chip" data-model="qwen35s"></span> is on the front purely because nothing is
+        cheaper, and <span class="chip" data-model="fable5"></span> purely because nothing is
+        smarter. The front doesn’t pick your winner. It does something better: it
+        <em>eliminates every option you could never justify</em>. 23&nbsp;models in, 8 worth
+        arguing about.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PREFERENCES ============ -->
+  <section class="prose">
+    <h2>So which one is for <em>you</em>?</h2>
+    <p>To choose <em>among</em> the front, you need to say what you care about. Economists call
+    this a utility function; product managers call it a budget meeting. Tell us how much each
+    objective matters and we’ll score every model accordingly:</p>
+  </section>
+
+  <figure class="chart-card">
+    <figcaption class="chart-title">Weight your objectives
+      <span class="chart-sub">a weighted score over normalized performance, price, and latency — colored dots are on the three-objective Pareto front</span>
+    </figcaption>
+    <div class="pref-grid">
+      <div class="pref-sliders">
+        <label class="pref-row">
+          <span class="pref-name">Performance</span>
+          <input type="range" min="0" max="10" value="7" id="w-intel" />
+          <span class="pref-val" id="wv-intel">7</span>
+        </label>
+        <label class="pref-row">
+          <span class="pref-name">Price</span>
+          <input type="range" min="0" max="10" value="5" id="w-cost" />
+          <span class="pref-val" id="wv-cost">5</span>
+        </label>
+        <label class="pref-row">
+          <span class="pref-name">Speed</span>
+          <input type="range" min="0" max="10" value="3" id="w-latency" />
+          <span class="pref-val" id="wv-latency">3</span>
+        </label>
+        <div class="pref-result">
+          <div class="pref-best-label">Best model for you</div>
+          <div class="pref-best" id="pref-best"></div>
+          <div class="pref-runner" id="pref-runner"></div>
+        </div>
+      </div>
+      <div id="chart-pref"></div>
+    </div>
+  </figure>
+
+  <section class="prose">
+    <p>Drag the sliders to the extremes and watch the pick slide along the front — it never leaves
+    it. That’s the theorem hiding in this toy: <em>whatever</em> positive weights you choose, the
+    best weighted score always lands on a Pareto-optimal point. Preferences select
+    <em>from</em> the front; they never rescue a dominated model.</p>
+  </section>
+
+  <!-- ============ FULL LANDSCAPE ============ -->
+  <section class="prose">
+    <h2>Now do all 91 configurations</h2>
+    <p>We cheated by showing one flagship configuration per model. In production you also choose a
+    <em>reasoning effort</em> — from “barely think” to “take a coffee break” — and every setting is
+    its own point with its own performance, price, and latency. The menu explodes:</p>
+  </section>
+
+  <figure class="chart-card">
+    <figcaption class="chart-title">Every deployable configuration
+      <span class="chart-sub">each model × each reasoning-effort setting — the front is drawn on performance vs. price</span>
+    </figcaption>
+    <div id="chart-all"></div>
+    <div class="legend" id="all-legend" aria-label="labs"></div>
+    <p class="chart-note" id="all-note"></p>
+  </figure>
+
+  <section class="prose">
+    <p>Dozens of dots, and yet the Pareto front stays a short staircase. That’s what makes it such a
+    practical tool: the option space grows multiplicatively, the defensible set doesn’t.</p>
+  </section>
+
+  <!-- ============ GENERALIZATION ============ -->
+  <section class="prose">
+    <h2>Beyond token pricing</h2>
+    <p>Once you see the front, you see it everywhere. Meals that are cheap <em>and</em> delicious.
+    Jobs that pay well <em>and</em> leave you weekends. Portfolios that return more <em>and</em>
+    risk less — that one is literally
+    <a href="https://en.wikipedia.org/wiki/Modern_portfolio_theory" target="_blank" rel="noopener">modern portfolio theory</a>.
+    Materials that are light and stiff, tax schemes that are efficient and fair, and — as the
+    original article that inspired this page pointed out — Mario Kart builds that are fast off the
+    line and fast on the straight.</p>
+    <p>The rule of thumb travels well: <strong>when you know your utility function, optimize it.
+    When you don’t, compute the Pareto front</strong> — it objectively deletes the indefensible
+    options and leaves an honest shortlist for the humans to argue over.</p>
+  </section>
+
+  <!-- ============ TABLE VIEW ============ -->
+  <section class="prose">
+    <details class="data-table">
+      <summary>View the data as a table</summary>
+      <div class="table-wrap">
+        <table id="data-table">
+          <thead>
+            <tr><th>Model</th><th>Lab</th><th>Performance<br><span class="th-sub">index ↑</span></th><th>Price<br><span class="th-sub">$/1M tok ↓</span></th><th>Latency<br><span class="th-sub">seconds ↓</span></th><th>On the front?<br><span class="th-sub">perf × price × latency</span></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <!-- ============ CREDITS ============ -->
+  <footer class="prose credits">
+    <h2>Acknowledgments &amp; caveats</h2>
+    <p>This page is a homage that mirrors the structure and interactions of
+    <a href="https://www.mayerowitz.io/blog/mario-meets-pareto" target="_blank" rel="noopener">
+    “Mario meets Pareto”</a> by Antoine Mayerowitz, which you should absolutely read.</p>
+    <p><strong>The numbers are illustrative.</strong> Intelligence indices, blended prices
+    ($ per 1M tokens at a 3:1 input:output ratio), and latencies are rounded composites in the
+    style of public leaderboards such as
+    <a href="https://artificialanalysis.ai/models" target="_blank" rel="noopener">Artificial
+    Analysis</a>, frozen at a July&nbsp;2026 snapshot. Effort-ladder variants are modeled, not
+    measured. Real benchmarks move weekly; the geometry of the argument doesn’t.</p>
+    <p>No turtles were dominated in the making of this page.</p>
+  </footer>
+
+</article>
+
+<div class="tooltip" id="tooltip" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

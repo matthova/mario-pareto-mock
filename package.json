@@ -1,0 +1,9 @@
+{
+  "name": "claude-meets-pareto",
+  "version": "1.0.0",
+  "description": "Interactive introduction to Pareto fronts using AI model performance, price, and latency — a mock of 'Mario meets Pareto'.",
+  "private": true,
+  "scripts": {
+    "start": "node serve.js"
+  }
+}
