@@ -251,6 +251,11 @@ body {
 .pref-best .chip-dot { width: 11px; height: 11px; border-radius: 50%; }
 .pref-runner { font-size: 0.8rem; color: var(--text-muted); }
 
+/* ---------- 3D chart ---------- */
+
+#chart-3d svg { touch-action: pan-y; user-select: none; }
+#chart-3d .ax-name { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
+
 /* ---------- tooltip ---------- */
 
 .tooltip {

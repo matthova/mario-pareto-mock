@@ -159,6 +159,49 @@
     </div>
   </section>
 
+  <!-- ============ THIRD DIMENSION (scroll-driven reveal) ============ -->
+  <section class="scrolly" id="scrolly-3d">
+    <div class="scrolly-graphic">
+      <figure class="chart-card sticky-card">
+        <figcaption class="chart-title">Performance × price × latency
+          <span class="chart-sub" id="sub-3d">keep scrolling — the third axis lifts out of the plane</span>
+        </figcaption>
+        <div id="chart-3d" aria-label="Scatter plot that transitions from two to three dimensions as the page scrolls"></div>
+        <div class="legend" id="legend-3d" aria-label="labs"></div>
+      </figure>
+    </div>
+    <div class="scrolly-steps">
+      <div class="step" data-step3d="0">
+        <h2>Enter the third dimension</h2>
+        <p>Now, if you’re shipping a real product, you need a model that optimizes more than just
+        <strong>price</strong> and <strong>performance</strong>. There is a third crucial statistic:
+        <strong>latency</strong> — the seconds your user spends watching a spinner before the first
+        token of the answer arrives.</p>
+      </div>
+      <div class="step" data-step3d="1">
+        <p>Our flat chart has been quietly hiding it: every dot on it also has a <em>depth</em>.
+        Keep scrolling — we’ll zoom out and swing the camera, and the latency axis rises out of
+        the plane. The tidy staircase we drew dissolves: it only ever bounded two of the three
+        objectives.</p>
+      </div>
+      <div class="step" data-step3d="2">
+        <p>And watch what the extra axis does to the graveyard. In two dimensions we wrote off
+        <span class="chip" data-model="llama45"></span>, <span class="chip" data-model="mercury2"></span>,
+        <span class="chip" data-model="mistral3"></span>, <span class="chip" data-model="gem31flash"></span> and
+        <span class="chip" data-model="qwen35max"></span> — dominated, case closed. Pull latency out of the
+        plane and no model beats them on all three counts anymore. They come back from the dead.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="prose">
+    <p>That’s a general law of Pareto fronts: <strong>adding an objective can only grow the front,
+    never shrink it</strong>. Every point that survived the old test still survives it; new points survive
+    <em>because</em> of the new dimension. Two objectives left us 8 defensible models out of 23;
+    three objectives leave us 13. The more things you care about, the more trade-offs are worth
+    arguing over.</p>
+  </section>
+
   <!-- ============ PREFERENCES ============ -->
   <section class="prose">
     <h2>So which one is for <em>you</em>?</h2>

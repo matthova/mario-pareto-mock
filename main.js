@@ -243,8 +243,14 @@ document.querySelectorAll(".chip[data-model]").forEach(chip => {
   dot.className = "chip-dot";
   dot.style.background = labColor(m.lab);
   chip.replaceChildren(dot, document.createTextNode(m.name));
-  chip.addEventListener("pointerenter", () => scrollyChart && scrollyChart.peek(m.id));
-  chip.addEventListener("pointerleave", () => scrollyChart && scrollyChart.unpeek());
+  chip.addEventListener("pointerenter", () => {
+    scrollyChart && scrollyChart.peek(m.id);
+    threeD && threeD.peek(m.id);
+  });
+  chip.addEventListener("pointerleave", () => {
+    scrollyChart && scrollyChart.unpeek();
+    threeD && threeD.unpeek();
+  });
 });
 
 /* ==========================================================
@@ -470,7 +476,7 @@ function renderScrolly() {
 }
 
 (function wireScrolly() {
-  const steps = document.querySelectorAll(".scrolly .step");
+  const steps = document.querySelectorAll("#scrolly .step");
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
@@ -480,6 +486,278 @@ function renderScrolly() {
   }, { rootMargin: "-40% 0px -40% 0px" });
   steps.forEach(s => io.observe(s));
 })();
+
+/* ==========================================================
+   6.5 Third dimension — scroll-driven 2D → 3D reveal
+   The camera is bound to scroll progress through the section:
+   zoom eases out while the cloud swings ~135° around the
+   vertical and tilts ~30°, lifting the latency axis out of
+   the plane. Fully open, the chart becomes drag-rotatable.
+   ========================================================== */
+
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const RESCUED = new Set([...FRONT_3D].filter(id => !FRONT_2D_IDS.has(id)));
+let threeD = null;
+let threeDProgress = 0; // survives re-renders (resize)
+
+function render3D() {
+  if (threeD) threeD.destroy();
+  const el = document.getElementById("chart-3d");
+  el.replaceChildren();
+  const width = el.clientWidth || 700;
+  const height = Math.min(480, Math.max(340, window.innerHeight * 0.56));
+  const cx = width / 2, cy = height / 2 + 4;
+  const S0 = Math.min(width, height) * 0.74;
+
+  // spatial [0,1] mappers (log where the metric is log)
+  const map = {};
+  for (const k of KEYS3) {
+    const m = METRICS[k];
+    const vals = MODELS.map(d => d[k]);
+    const lo = d3.min(vals), hi = d3.max(vals);
+    map[k] = m.scale === "log"
+      ? v => (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))
+      : v => (v - lo) / (hi - lo);
+  }
+
+  // x: price (cheap → pricey), y: performance (up), z: latency (fast → slow, into the screen)
+  const pts = MODELS.map(d => ({
+    d,
+    x: map.cost(d.cost) - 0.5,
+    y: map.intel(d.intel) - 0.5,
+    z: map.latency(d.latency) - 0.5,
+  }));
+  const stairPts = [...FRONT_2D].sort((a, b) => a.cost - b.cost)
+    .map(m => pts.find(q => q.d.id === m.id));
+
+  const svg = d3.select(el).append("svg")
+    .attr("width", width).attr("height", height)
+    .attr("role", "img")
+    .attr("aria-label", "Scatter of performance, price, and latency that rotates from two to three dimensions with scroll; colored points are Pareto-optimal on all three objectives");
+
+  const stairLayer = svg.append("g");
+  const edgeLayer = svg.append("g");
+  const dotLayer = svg.append("g");
+  const axisLayer = svg.append("g");   // above the dots — labels carry a surface halo
+  const labelLayer = svg.append("g");
+
+  // cube corners & edges
+  const corners = [];
+  for (const xi of [-0.5, 0.5]) for (const yi of [-0.5, 0.5]) for (const zi of [-0.5, 0.5])
+    corners.push([xi, yi, zi]);
+  const edges = [];
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
+    const diff = corners[i].filter((v, k) => v !== corners[j][k]).length;
+    if (diff === 1) edges.push([corners[i], corners[j]]);
+  }
+  const edgeSel = edgeLayer.selectAll("line").data(edges).join("line")
+    .attr("class", "gridline");
+
+  // one label per axis (name + range) — per-end labels collide at shared cube corners
+  const axes = [
+    { name: "Price  $0.01 → $20", key: "cost", a: [-0.5, -0.5, -0.5], b: [0.5, -0.5, -0.5] },
+    { name: "Performance  12 → 60", key: "intel", a: [-0.5, -0.5, -0.5], b: [-0.5, 0.5, -0.5] },
+    { name: "Latency  0.4s → 68s", key: "latency", a: [0.5, -0.5, -0.5], b: [0.5, -0.5, 0.5] },
+  ];
+  const axisName = axisLayer.selectAll("text.ax-name").data(axes).join("text")
+    .attr("class", "axis-title ax-name").attr("text-anchor", "middle")
+    .text(d => d.name);
+
+  const stairPath = stairLayer.append("path").attr("class", "front-path");
+
+  const dots = dotLayer.selectAll("circle").data(pts, p => p.d.id).join("circle")
+    .style("stroke", "var(--surface-1)")
+    .style("stroke-width", 2)
+    .style("transition", "fill 0.5s");
+
+  // labels for the models the third axis rescues — fade in near the end
+  const rescuedLabels = labelLayer.selectAll("text").data(pts.filter(p => RESCUED.has(p.d.id))).join("text")
+    .attr("class", "pt-label")
+    .attr("text-anchor", "middle")
+    .text(p => p.d.name);
+
+  // ---- camera ----
+  const YAW_END = -3 * Math.PI / 4;  // ~135° around the vertical
+  const PITCH_END = Math.PI / 6;     // ~30° tilt
+
+  let p = threeDProgress;
+  let extraYaw = 0, extraPitch = 0;  // drag offsets, only once fully open
+  let spinning = false, dragging = null, hoveredId = null, raf = null, visible = false;
+  const open = () => p >= 0.999;
+
+  function camera() {
+    const e = d3.easeCubicInOut(p);
+    return {
+      e,
+      yaw: YAW_END * e + extraYaw,
+      pitch: PITCH_END * e + extraPitch,
+      S: S0 * (1.08 - 0.24 * e),
+    };
+  }
+
+  function project(pt3, cam) {
+    const cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const x1 = pt3[0] * cyw + pt3[2] * syw;
+    const z1 = -pt3[0] * syw + pt3[2] * cyw;
+    const y1 = pt3[1] * cp - z1 * sp;
+    const z2 = pt3[1] * sp + z1 * cp;               // positive = toward viewer
+    const pf = 1 + z2 * 0.22 * cam.e;               // perspective grows with the reveal
+    return { sx: cx + cam.S * x1 * pf, sy: cy - cam.S * y1 * pf, depth: z2 };
+  }
+
+  function draw() {
+    const cam = camera();
+
+    edgeSel.each(function (ed) {
+      const a = project(ed[0], cam), b = project(ed[1], cam);
+      d3.select(this).attr("x1", a.sx).attr("y1", a.sy).attr("x2", b.sx).attr("y2", b.sy)
+        .style("opacity", 0.4 + 0.6 * Math.min(1, Math.max(0, (a.depth + b.depth) / 2 + 0.6)));
+    });
+
+    axisName.each(function (ax) {
+      const a = project(ax.a, cam), b = project(ax.b, cam);
+      const mx = (a.sx + b.sx) / 2, my = (a.sy + b.sy) / 2;
+      const ox = mx - cx, oy = my - cy;
+      const n = Math.hypot(ox, oy) || 1;
+      d3.select(this)
+        .attr("x", mx + (ox / n) * 26).attr("y", my + (oy / n) * 26 + 4)
+        .style("opacity", ax.key === "latency" ? Math.min(1, cam.e * 2.5) : 1);
+    });
+
+    // the 2D staircase only bounds two objectives — dissolve it as the cloud rotates
+    const stairOpacity = Math.max(0, 1 - cam.e * 3);
+    if (stairOpacity > 0) {
+      const proj = stairPts.map(q => project([q.x, q.y, q.z], cam));
+      stairPath
+        .attr("d", d3.line().x(q => q.sx).y(q => q.sy).curve(d3.curveStepAfter)(proj))
+        .style("opacity", stairOpacity)
+        .style("display", null);
+    } else {
+      stairPath.style("display", "none");
+    }
+
+    for (const q of pts) Object.assign(q, project([q.x, q.y, q.z], cam));
+    dots.sort((a, b) => a.depth - b.depth)  // paint far → near
+      .attr("cx", q => q.sx).attr("cy", q => q.sy)
+      .attr("r", q => (q.d.id === hoveredId ? 9 : 6.5) * (1 + q.depth * 0.28 * cam.e))
+      .style("fill", q =>
+        FRONT_2D_IDS.has(q.d.id) ? labColor(q.d.lab)
+          : (RESCUED.has(q.d.id) && p > 0.7) ? labColor(q.d.lab)
+            : "var(--dominated)")
+      .style("opacity", q => 0.92 - 0.3 * cam.e * (0.5 - Math.min(0.5, q.depth + 0.5)) * 2 *
+        (FRONT_3D.has(q.d.id) ? 0.4 : 1));
+
+    const labelOpacity = Math.max(0, Math.min(1, (p - 0.85) / 0.15));
+    rescuedLabels
+      .attr("x", q => q.sx).attr("y", q => q.sy - 13)
+      .style("opacity", labelOpacity)
+      .style("display", labelOpacity > 0 ? null : "none");
+  }
+
+  function tick() {
+    if (visible && spinning && !dragging) extraYaw += 0.0035;
+    draw();
+    raf = (visible && spinning) ? requestAnimationFrame(tick) : null;
+  }
+  const wake = () => { if (!raf && visible && spinning) raf = requestAnimationFrame(tick); };
+
+  // ---- pointer: hover always, drag once fully open ----
+  svg
+    .on("pointerdown", (ev) => {
+      if (!open()) return;
+      dragging = { x: ev.clientX, y: ev.clientY };
+      svg.style("cursor", "grabbing");
+      ev.target.setPointerCapture && ev.target.setPointerCapture(ev.pointerId);
+    })
+    .on("pointermove", (ev) => {
+      if (dragging) {
+        extraYaw += (ev.clientX - dragging.x) * 0.006;
+        extraPitch = Math.max(-PITCH_END - 0.2, Math.min(0.8, extraPitch + (ev.clientY - dragging.y) * 0.006));
+        dragging = { x: ev.clientX, y: ev.clientY };
+        draw();
+        return;
+      }
+      const [px, py] = d3.pointer(ev, svg.node());
+      let best = null, bd = 28;
+      for (const q of pts) {
+        const dd = Math.hypot(px - q.sx, py - q.sy);
+        if (dd < bd) { bd = dd; best = q; }
+      }
+      const id = best ? best.d.id : null;
+      if (id !== hoveredId) { hoveredId = id; draw(); }
+      if (best) showTip(best.d, ev.clientX, ev.clientY,
+        FRONT_3D.has(best.d.id)
+          ? (RESCUED.has(best.d.id) ? "Rescued by latency — on the 3-objective front" : "On the 3-objective Pareto front")
+          : "Dominated on all three objectives");
+      else hideTip();
+    })
+    .on("pointerup pointercancel", () => { dragging = null; svg.style("cursor", open() ? "grab" : null); })
+    .on("pointerleave", () => { dragging = null; hoveredId = null; hideTip(); draw(); });
+
+  // sleep entirely when offscreen
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) { visible = e.isIntersecting; if (visible) wake(); }
+  }, { threshold: 0.1 });
+  io.observe(el);
+
+  function setProgress(np) {
+    p = np;
+    if (!open()) {
+      extraYaw = 0; extraPitch = 0; spinning = false;
+      svg.style("cursor", null);
+    } else {
+      svg.style("cursor", "grab");
+      if (!REDUCED_MOTION) { spinning = true; wake(); }
+    }
+    if (!spinning) draw();
+  }
+
+  draw();
+  setProgress(threeDProgress);
+
+  threeD = {
+    setProgress,
+    peek(id) { hoveredId = id; draw(); },
+    unpeek() { hoveredId = null; draw(); },
+    destroy() {
+      if (raf) cancelAnimationFrame(raf);
+      io.disconnect();
+    },
+  };
+}
+
+/* scroll driver: progress through the #scrolly-3d track = camera position */
+(function wire3DScroll() {
+  const track = document.getElementById("scrolly-3d");
+  const subEl = document.getElementById("sub-3d");
+  const SUB_DEFAULT = subEl.textContent;
+  let pending = false;
+  function update() {
+    pending = false;
+    const rect = track.getBoundingClientRect();
+    const total = Math.max(1, rect.height - window.innerHeight);
+    threeDProgress = Math.max(0, Math.min(1, -rect.top / total));
+    subEl.textContent = threeDProgress >= 0.999
+      ? `${FRONT_3D.size} of ${MODELS.length} models survive all three objectives — drag to rotate`
+      : SUB_DEFAULT;
+    if (threeD) threeD.setProgress(threeDProgress);
+  }
+  const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(update); } };
+  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", schedule);
+  update();
+
+  // step text emphasis
+  const steps = track.querySelectorAll(".step");
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting)
+      steps.forEach(s => s.classList.toggle("active", s === e.target));
+  }, { rootMargin: "-40% 0px -40% 0px" });
+  steps.forEach(s => io.observe(s));
+})();
+
+renderLegend("#legend-3d");
 
 /* ==========================================================
    7. Preference tool
@@ -611,6 +889,7 @@ function renderCharts() {
   const prevStep = scrollyChart ? scrollyChart.step : 0;
   scrollyChart = renderScrolly();
   scrollyChart.apply(prevStep);
+  render3D();
   renderPref();
   renderAll();
 }
