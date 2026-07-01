@@ -535,6 +535,8 @@ function render3D() {
     .attr("role", "img")
     .attr("aria-label", "Scatter of performance, price, and latency that rotates from two to three dimensions with scroll; colored points are Pareto-optimal on all three objectives");
 
+  const floorLayer = svg.append("g");  // depth cues: floor grid under everything
+  const stemLayer = svg.append("g");   // depth cues: stems + floor shadows
   const stairLayer = svg.append("g");
   const edgeLayer = svg.append("g");
   const dotLayer = svg.append("g");
@@ -552,6 +554,25 @@ function render3D() {
   }
   const edgeSel = edgeLayer.selectAll("line").data(edges).join("line")
     .attr("class", "gridline");
+
+  // ---- depth cues (invisible while flat, fade in with the reveal) ----
+  // floor grid on the bottom face: a ground plane to judge rotation against
+  const GRID_N = 6;
+  const floorSegs = [];
+  for (let i = 0; i <= GRID_N; i++) {
+    const t = -0.5 + i / GRID_N;
+    floorSegs.push([[-0.5, -0.5, t], [0.5, -0.5, t]]);
+    floorSegs.push([[t, -0.5, -0.5], [t, -0.5, 0.5]]);
+  }
+  const floorSel = floorLayer.selectAll("line").data(floorSegs).join("line")
+    .attr("class", "gridline");
+  // a stem from every point down to the floor, and a shadow where it lands —
+  // anchors each dot's position in the volume
+  const stemSel = stemLayer.selectAll("line").data(pts, q => q.d.id).join("line")
+    .style("stroke", "var(--baseline)")
+    .style("stroke-width", 1);
+  const shadowSel = stemLayer.selectAll("circle").data(pts, q => q.d.id).join("circle")
+    .style("fill", "var(--dominated)");
 
   // one label per axis (name + range) — per-end labels collide at shared cube corners
   const axes = [
@@ -608,6 +629,24 @@ function render3D() {
 
   function draw() {
     const cam = camera();
+    const cueOpacity = Math.min(1, cam.e * 1.6);
+
+    floorSel.each(function (seg) {
+      const a = project(seg[0], cam), b = project(seg[1], cam);
+      d3.select(this).attr("x1", a.sx).attr("y1", a.sy).attr("x2", b.sx).attr("y2", b.sy)
+        .style("opacity", cueOpacity * 0.9);
+    });
+    stemSel.each(function (q) {
+      const a = project([q.x, q.y, q.z], cam), b = project([q.x, -0.5, q.z], cam);
+      d3.select(this).attr("x1", a.sx).attr("y1", a.sy).attr("x2", b.sx).attr("y2", b.sy)
+        .style("opacity", cueOpacity * (q.d.id === hoveredId ? 0.95 : 0.35));
+    });
+    shadowSel.each(function (q) {
+      const s = project([q.x, -0.5, q.z], cam);
+      d3.select(this).attr("cx", s.sx).attr("cy", s.sy)
+        .attr("r", q.d.id === hoveredId ? 3.5 : 2.5)
+        .style("opacity", cueOpacity * (q.d.id === hoveredId ? 0.9 : 0.45));
+    });
 
     edgeSel.each(function (ed) {
       const a = project(ed[0], cam), b = project(ed[1], cam);
